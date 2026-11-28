@@ -23,6 +23,7 @@ function zip(files){
 const X=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 /* اسم المعلم: من الورقة نفسها أو من المحفوظ لكل مادة */
 const teacherOf=s=>{try{return (((S.cfg||{}).teachers||{})[s]||'').trim()}catch(e){return ''}};
+const roundOf=()=>{try{return (((S.cfg||{}).round)||'').trim()}catch(e){return ''}};
 const TCH=m=>((m.head&&m.head.teacher)||teacherOf(m.head&&m.head.subj)||'').trim();
 const TOK=/⟦([^|⟧]*)\|([^|⟧]*)\|([^⟧]*)⟧/g;
 const frT=t=>String(t).replace(TOK,(m,w,n,d)=>(w?w+' ':'')+n+'/'+d);
@@ -51,7 +52,7 @@ function head(m){
   const h=m.head,W=[2900,3838,2900];
   const right=para(h.school?'إدارة مدرسة '+h.school:'إدارة المدرسة: .............................',{b:1,sz:24});
   const centre=para('بسم الله الرحمن الرحيم',{b:1,sz:32,jc:'c',af:60})+para((h.etype||'امتحانات نصف السنة')+' للعام '+(h.year||'2026/2027'),{b:1,sz:24,jc:'c'});
-  const left=para('الصف: '+(h.cls||'.............'),{jc:'l',b:1,sz:22,af:40})+para('المادة: '+(h.subj||'.............'),{jc:'l',b:1,sz:22,af:40})+para('الوقت: '+(h.time||'.............'),{jc:'l',b:1,sz:22,af:40});
+  const left=para('الصف: '+(h.cls||'.............'),{jc:'l',b:1,sz:22,af:40})+para('المادة: '+(h.subj||'.............'),{jc:'l',b:1,sz:22,af:40})+para('الوقت: '+(h.time||'.............'),{jc:'l',b:1,sz:22,af:40})+(roundOf()?para(roundOf(),{jc:'l',b:1,sz:22,af:40}):'');
   return '<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="9638" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+W.map(w=>`<w:gridCol w:w="${w}"/>`).join('')+'</w:tblGrid><w:tr>'+cell(W[0],right)+cell(W[1],centre)+cell(W[2],left)+'</w:tr></w:tbl>'+para('',{line:1,af:120});
 }
 function table(b){
@@ -66,7 +67,7 @@ function fitDoc(m){
   const cands=[26,24,22,21,20,19,18,17,16];
   if(!single(m))return {S:26,sc:1,top:850};
   const est=(S,top)=>{
-    const sc=S/26,W=481.9;let h=108;
+    const sc=S/26,W=481.9;let h=108+(roundOf()?15:0);
     m.body.forEach(b=>{
       const sz=(b.sz?Math.min(b.sz,S):S)/2,vis=frT(String(b.t).replace(/__/g,'')),hasF=/⟦/.test(b.t);
       const w=Math.max(120,W-(b.ind||0)/20);
@@ -108,7 +109,7 @@ const fname=m=>((m.name||'اسئلة')+'.docx').replace(/[\\/:*?"<>|]+/g,' ');
 const blobOf=m=>new Blob([docxBytes(m)],{type:MIME});
 function plain(m){
   const h=m.head,L=[];
-  L.push('بسم الله الرحمن الرحيم',(h.etype||'')+' للعام '+(h.year||''),(h.school?'إدارة مدرسة '+h.school:''),'الصف: '+(h.cls||'')+' | المادة: '+(h.subj||'')+(h.time?' | الوقت: '+h.time:''),'');
+  L.push('بسم الله الرحمن الرحيم',(h.etype||'')+' للعام '+(h.year||''),(h.school?'إدارة مدرسة '+h.school:''),'الصف: '+(h.cls||'')+' | المادة: '+(h.subj||'')+(h.time?' | الوقت: '+h.time:'')+(roundOf()?' | '+roundOf():''),'');
   m.body.forEach(b=>{if(b.k==='t'){b.rows.forEach(r=>{L.push(r[0]+'. '+r[1]);(Array.isArray(r[2])?r[2]:[r[2]]).forEach(x=>L.push('   '+x));L.push('')})}else L.push((b.ind?'   ':'')+frT(String(b.t).replace(/__/g,'')))});
   const t=TCH(m);if(t)L.push('','اسم المعلم: '+t);
   return L.filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n');
@@ -133,7 +134,7 @@ function htmlOf(m){
     return `<p style="${b.b?'font-weight:700;':''}${b.ind?'margin-inline-start:'+Math.round(b.ind/20*1.33)+'px;':''}${b.bf?'margin-top:'+Math.round(b.bf/15)+'px;':''}${b.clr?'color:#'+b.clr+';':''}${b.sz&&b.sz<26?'font-size:14px;':''}">${frH(e(b.t).replace(/__(.+?)__/g,'<u>$1</u>').replace(/\n/g,'<br>'))}</p>`;
   }).join('');
   return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>'+e(m.name||'')+'</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,Tahoma,sans-serif;direction:rtl;font-size:16px;color:#000;margin:0;line-height:1.7}p{margin:2px 0 6px}table.h{width:100%;border-collapse:collapse}table.h td{vertical-align:top;width:33.3%;padding:0 4px}.hl{border-bottom:2px solid #000;margin:8px 0 12px}table.g{width:100%;border-collapse:collapse;margin-top:6px}table.g th,table.g td{border:1px solid #555;padding:4px 6px;vertical-align:top}table.g th{background:#e7ecf5}table.g tr{page-break-inside:avoid}@media screen{body{width:182mm;margin:0 auto}}.fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 3px;line-height:1.3}.fr .fn{display:block;border-bottom:1.5px solid #000;padding:0 4px}.fr .fd{display:block;padding:0 4px}.fw{margin-inline-start:3px}.c{text-align:center}'+(t?'.ft{position:fixed;bottom:0;left:0;font-weight:700;font-size:15px}body{padding-bottom:30px}':'')+'</style></head><body>'
-   +'<table class="h"><tr><td style="text-align:right;font-weight:700">'+(h.school?'إدارة مدرسة '+e(h.school):'إدارة المدرسة: .............')+'</td><td style="text-align:center;font-weight:700"><div style="font-size:21px">بسم الله الرحمن الرحيم</div><div>'+e(h.etype||'')+' للعام '+e(h.year||'')+'</div></td><td style="text-align:left;font-weight:700">الصف: '+e(h.cls||'.........')+'<br>المادة: '+e(h.subj||'.........')+'<br>الوقت: '+e(h.time||'.........')+'</td></tr></table><div class="hl"></div>'+bodyH+(t?'<div class="ft">اسم المعلم: '+e(t)+'</div>':'')+(single(m)?'<scr'+'ipt>(function(){var fs=16,mx=980;function H(){return document.body.scrollHeight}function set(){document.body.style.fontSize=fs+"px";document.body.style.lineHeight=Math.max(1.3,1.7-(16-fs)*0.06)}set();while(H()>mx&&fs>9){fs-=0.5;set()}})()</scr'+'ipt>':'')+'</body></html>';
+   +'<table class="h"><tr><td style="text-align:right;font-weight:700">'+(h.school?'إدارة مدرسة '+e(h.school):'إدارة المدرسة: .............')+'</td><td style="text-align:center;font-weight:700"><div style="font-size:21px">بسم الله الرحمن الرحيم</div><div>'+e(h.etype||'')+' للعام '+e(h.year||'')+'</div></td><td style="text-align:left;font-weight:700">الصف: '+e(h.cls||'.........')+'<br>المادة: '+e(h.subj||'.........')+'<br>الوقت: '+e(h.time||'.........')+(roundOf()?'<br>'+e(roundOf()):'')+'</td></tr></table><div class="hl"></div>'+bodyH+(t?'<div class="ft">اسم المعلم: '+e(t)+'</div>':'')+(single(m)?'<scr'+'ipt>(function(){var fs=16,mx=980;function H(){return document.body.scrollHeight}function set(){document.body.style.fontSize=fs+"px";document.body.style.lineHeight=Math.max(1.3,1.7-(16-fs)*0.06)}set();while(H()>mx&&fs>9){fs-=0.5;set()}})()</scr'+'ipt>':'')+'</body></html>';
 }
 function print(m){
   const w=window.open('','_blank');
@@ -155,11 +156,30 @@ function injectTeacher(){
   const inp=document.createElement('input');inp.id='pteacher';inp.placeholder='اسم معلم مادة '+subj+' (يظهر أسفل الورقة على اليسار)';inp.style.flex='1';
   inp.value=teacherOf(subj);
   inp.oninput=()=>{S.cfg=S.cfg||{};S.cfg.teachers=S.cfg.teachers||{};const v=inp.value.trim();if(v)S.cfg.teachers[subj]=v;else delete S.cfg.teachers[subj];save()};
-  d.appendChild(inp);row.after(d);
+  d.appendChild(inp);(A.querySelector('#prt')||row).after(d);
+}
+/* ===== أزرار «الدور» و«وقت الامتحان» داخل صندوق ورقة الأسئلة (لكل الامتحانات والمواد) ===== */
+const TIMES=['ساعة','ساعة ونصف','ساعتان','ساعتان ونصف','ثلاث ساعات'],ROUNDS=['الدور الأول','الدور الثاني'];
+function injectRT(){
+  const A=document.querySelector('#app');if(!A||A.querySelector('#prt'))return;
+  const yr=A.querySelector('#pyr')||A.querySelector('#islyr');if(!yr)return;
+  const inp=A.querySelector('#ptm')||A.querySelector('#isltm');
+  const row=yr.closest('.row');if(!row)return;
+  const wrap=document.createElement('div');wrap.id='prt';
+  const cur=()=>(((S.cfg||{}).round)||'');
+  const draw=()=>{
+    const tv=inp?inp.value.trim():'';
+    wrap.innerHTML='<div class="row"><b>الدور:</b>'+ROUNDS.map(r=>`<button class="chip ${cur()===r?'on':''}" data-rnd="${r}">${r}</button>`).join('')+'</div>'
+      +'<div class="row"><b>الوقت:</b>'+TIMES.map(t=>`<button class="chip ${tv===t?'on':''}" data-tm="${t}">${t}</button>`).join('')+'</div>';
+    wrap.querySelectorAll('[data-rnd]').forEach(b=>b.onclick=()=>{S.cfg=S.cfg||{};if(S.cfg.round===b.dataset.rnd)delete S.cfg.round;else S.cfg.round=b.dataset.rnd;save();draw()});
+    wrap.querySelectorAll('[data-tm]').forEach(b=>b.onclick=()=>{if(!inp)return;inp.value=inp.value.trim()===b.dataset.tm?'':b.dataset.tm;inp.dispatchEvent(new Event('input',{bubbles:true}));draw()});
+  };
+  draw();if(inp)inp.addEventListener('input',draw);
+  row.after(wrap);
 }
 if(typeof document!=='undefined'){
   const A0=document.querySelector('#app');
-  if(A0)new MutationObserver(()=>{try{injectTeacher()}catch(e){}}).observe(A0,{childList:true,subtree:true});
-  try{injectTeacher()}catch(e){}
+  if(A0)new MutationObserver(()=>{try{injectRT();injectTeacher()}catch(e){}}).observe(A0,{childList:true,subtree:true});
+  try{injectRT();injectTeacher()}catch(e){}
 }
 })();
