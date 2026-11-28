@@ -35,6 +35,6 @@ function build(B){
 }
 let tries=0;
 (function go(){const B=window.QBANK;
-  if(B){build(B);const s=document.createElement('script');s.src='bank-math.js';document.head.appendChild(s);const m3=document.createElement('script');m3.src='bank-arabic-m3.js';document.head.appendChild(m3);return}
+  if(B){build(B);const s=document.createElement('script');s.src='bank-math.js';document.head.appendChild(s);return}
   if(++tries<100)setTimeout(go,100)})();
 })();
