@@ -26,8 +26,10 @@ const teacherOf=s=>{try{return (((S.cfg||{}).teachers||{})[s]||'').trim()}catch(
 const TCH=m=>((m.head&&m.head.teacher)||teacherOf(m.head&&m.head.subj)||'').trim();
 const FONT='<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>';
 function runs(t,o){
-  const sz=o.sz||26,parts=String(t).split('\n');
-  return '<w:r><w:rPr>'+FONT+(o.b?'<w:b/><w:bCs/>':'')+(o.clr?`<w:color w:val="${o.clr}"/>`:'')+`<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:rtl/></w:rPr>`+parts.map(x=>`<w:t xml:space="preserve">${X(x)}</w:t>`).join('<w:br/>')+'</w:r>';
+  const sz=o.sz||26;
+  const rp=u=>'<w:rPr>'+FONT+(o.b?'<w:b/><w:bCs/>':'')+(o.clr?`<w:color w:val="${o.clr}"/>`:'')+`<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`+(u?'<w:u w:val="single"/>':'')+'<w:rtl/></w:rPr>';
+  /* __كلمة__ = كلمة تحتها خط */
+  return String(t).split('__').map((seg,i)=>seg===''?'':'<w:r>'+rp(i%2===1)+seg.split('\n').map(x=>`<w:t xml:space="preserve">${X(x)}</w:t>`).join('<w:br/>')+'</w:r>').join('');
 }
 function para(t,o){o=o||{};
   const jc=o.jc==='c'?'<w:jc w:val="center"/>':o.jc==='l'?'<w:jc w:val="right"/>':'';
@@ -78,7 +80,7 @@ const blobOf=m=>new Blob([docxBytes(m)],{type:MIME});
 function plain(m){
   const h=m.head,L=[];
   L.push('بسم الله الرحمن الرحيم',(h.etype||'')+' للعام '+(h.year||''),(h.school?'إدارة مدرسة '+h.school:''),'الصف: '+(h.cls||'')+' | المادة: '+(h.subj||'')+(h.time?' | الوقت: '+h.time:''),'');
-  m.body.forEach(b=>{if(b.k==='t'){b.rows.forEach(r=>{L.push(r[0]+'. '+r[1]);(Array.isArray(r[2])?r[2]:[r[2]]).forEach(x=>L.push('   '+x));L.push('')})}else L.push((b.ind?'   ':'')+b.t)});
+  m.body.forEach(b=>{if(b.k==='t'){b.rows.forEach(r=>{L.push(r[0]+'. '+r[1]);(Array.isArray(r[2])?r[2]:[r[2]]).forEach(x=>L.push('   '+x));L.push('')})}else L.push((b.ind?'   ':'')+String(b.t).replace(/__/g,''))});
   const t=TCH(m);if(t)L.push('','اسم المعلم: '+t);
   return L.filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n');
 }
@@ -99,7 +101,7 @@ function htmlOf(m){
   const h=m.head,e=X,t=TCH(m);
   const bodyH=m.body.map(b=>{
     if(b.k==='t')return '<table class="g"><tr>'+b.head.map((x,i)=>`<th style="width:${b.w[i]}%">${e(x)}</th>`).join('')+'</tr>'+b.rows.map(r=>'<tr>'+r.map((c,i)=>`<td${i===0?' class="c"':''}>${(Array.isArray(c)?c:[c]).map(x=>e(x)).join('<br>')}</td>`).join('')+'</tr>').join('')+'</table>';
-    return `<p style="${b.b?'font-weight:700;':''}${b.ind?'margin-inline-start:'+Math.round(b.ind/20*1.33)+'px;':''}${b.bf?'margin-top:'+Math.round(b.bf/15)+'px;':''}${b.clr?'color:#'+b.clr+';':''}${b.sz&&b.sz<26?'font-size:14px;':''}">${e(b.t).replace(/\n/g,'<br>')}</p>`;
+    return `<p style="${b.b?'font-weight:700;':''}${b.ind?'margin-inline-start:'+Math.round(b.ind/20*1.33)+'px;':''}${b.bf?'margin-top:'+Math.round(b.bf/15)+'px;':''}${b.clr?'color:#'+b.clr+';':''}${b.sz&&b.sz<26?'font-size:14px;':''}">${e(b.t).replace(/__(.+?)__/g,'<u>$1</u>').replace(/\n/g,'<br>')}</p>`;
   }).join('');
   return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>'+e(m.name||'')+'</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,Tahoma,sans-serif;direction:rtl;font-size:16px;color:#000;margin:0;line-height:1.7}p{margin:2px 0 6px}table.h{width:100%;border-collapse:collapse}table.h td{vertical-align:top;width:33.3%;padding:0 4px}.hl{border-bottom:2px solid #000;margin:8px 0 12px}table.g{width:100%;border-collapse:collapse;margin-top:6px}table.g th,table.g td{border:1px solid #555;padding:4px 6px;vertical-align:top}table.g th{background:#e7ecf5}table.g tr{page-break-inside:avoid}.c{text-align:center}'+(t?'.ft{position:fixed;bottom:0;left:0;font-weight:700;font-size:15px}body{padding-bottom:30px}':'')+'</style></head><body>'
    +'<table class="h"><tr><td style="text-align:right;font-weight:700">'+(h.school?'إدارة مدرسة '+e(h.school):'إدارة المدرسة: .............')+'</td><td style="text-align:center;font-weight:700"><div style="font-size:21px">بسم الله الرحمن الرحيم</div><div>'+e(h.etype||'')+' للعام '+e(h.year||'')+'</div></td><td style="text-align:left;font-weight:700">الصف: '+e(h.cls||'.........')+'<br>المادة: '+e(h.subj||'.........')+'<br>الوقت: '+e(h.time||'.........')+'</td></tr></table><div class="hl"></div>'+bodyH+(t?'<div class="ft">اسم المعلم: '+e(t)+'</div>':'')+'</body></html>';

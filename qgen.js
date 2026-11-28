@@ -158,14 +158,16 @@ function pickArabic(B){
   return out;
 }
 function pickExam(B){
+  if(B.m3)return pickM3(B);
   if(B.arExam)return pickArabic(B);
   const order=sh(B.topics.filter(t=>qg.topics.has(t.id))),used=new Set(),st={p:0};
   const plan=isM4(qg.key)?PLAN_M4:PLAN_OLD;
   return plan.map((q,i)=>({n:i+1,rule:q.rule,br:q.k.map(k=>takeBranch(order,k,used,st))}));
 }
 const qlab=q=>q.lab||('س'+D5[q.n-1]);
-const nl=t=>esc(t).replace(/\n/g,'<br>');
+const nl=t=>esc(t).replace(/__(.+?)__/g,'<u>$1</u>').replace(/\n/g,'<br>');
 function examHtml(B,r){
+  if(B.m3)return m3Html(B,r);
   const ans=n=>qg.ans&&B.q[n].a?`<div class="note" style="color:var(--ok)">← ${nl(B.q[n].a)}</div>`:'';
   const box='<div class="item" style="flex-direction:column;align-items:stretch">';
   return r.exam.map(q=>{
@@ -184,6 +186,7 @@ function pick(B,s){
   return per;
 }
 function qText(B,s,r){
+  if(r.exam&&B.m3)return m3Text(B,r);
   if(r.exam){const tx=n=>clean(B.q[n].q)+(qg.ans&&B.q[n].a?'\n        ← '+B.q[n].a:'');
     return 'أسئلة '+cls().name+' — '+qg.key.split('|')[1]+' (امتحان تحريري)\n\n'+r.exam.map(q=>q.rule==='single'?qlab(q)+': '+tx(q.br[0].ids[0]):qlab(q)+': '+RL[q.rule]+'\n'+q.br.map((b,bi)=>'  '+BL[bi]+') '+b.ids.map((n,k)=>(b.ids.length>1?(k+1)+'- ':'')+tx(n)).join('\n      ')).join('\n')).join('\n\n')}
   if(r.shared)return 'أسئلة '+cls().name+' — '+qg.key.split('|')[1]+'\n\n'+r.shared.map((n,j)=>{const it=item(B,n);return (j+1)+') '+it.l+'\n   '+it.parts[0].x[0].split('\n').join('\n   ')+(qg.ans&&it.a?'\n   ← '+it.a:'')}).join('\n\n');
@@ -208,7 +211,8 @@ function buildPaper(B,s,r,c){
   const sorted=[...s.students].sort((x,y)=>x.name.localeCompare(y.name,'ar'));
   if(r.exam){
     P('اسم الطالب: ..............................................   الشعبة: ..............',{b:1,af:160});
-    r.exam.forEach(x=>{
+    if(B.m3)m3Lines(B,r).forEach(l=>P(l.t,{b:l.b,ind:l.ind,bf:l.bf,af:l.af,keep:l.keep}));
+    else r.exam.forEach(x=>{
       if(x.rule==='single'){x.br[0].ids.forEach(n=>addItem(n,(x.lab||'س'+toAr(x.n))+' / ',0));return}
       P((x.lab||'س'+toAr(x.n))+' / '+(x.rule==='both'?'أجب عن الفرعين الآتيين':RL[x.rule])+':',{b:1,bf:140,keep:1});
       x.br.forEach((b,bi)=>{
@@ -228,18 +232,130 @@ function buildPaper(B,s,r,c){
   }
   return {head,body,name:subj+' - '+c.name+' - '+head.etype};
 }
+/* ===== الثالث المتوسط — اللغة العربية: ورقة 75 درجة =====
+   قواعد: 3 أسئلة × 15 | أدب ونصوص: 3 أسئلة × 10 | إملاء (5) + إنشاء (20)
+   لكل سؤال فروع أ ب ج، ودرجة كل فرع من بنك الأسئلة، والمجموع يُضبط تلقائياً */
+const BL4=['أ','ب','ج','د'];
+const mk=m=>m===1?'درجة واحدة':m===2?'درجتان':m<=10?toAr(m)+' درجات':toAr(m)+' درجة';
+let lastWarn=[];
+function m3Question(B,topics,target,topicUse,itemUse){
+  const build=ig=>sh([].concat(...topics.map(t=>t.n.filter(id=>ig||!itemUse.has(id)).map(id=>({tid:t.id,id,m:B.q[id].m||0})))));
+  let dup=false,cands=build(false);
+  if(cands.length<2){cands=build(true);dup=true}
+  const solve=strict=>{
+    for(const nb of [3,2,4]){
+      let steps=0;const res=[];
+      const dfs=(st,sum,tids)=>{
+        if(res.length===nb)return sum===target;
+        if(++steps>30000)return false;
+        for(let i=st;i<cands.length;i++){const c=cands[i];
+          if(tids.has(c.tid)||(strict&&topicUse.has(c.tid))||sum+c.m>target)continue;
+          res.push(c);tids.add(c.tid);
+          if(dfs(i+1,sum+c.m,tids))return true;
+          res.pop();tids.delete(c.tid)}
+        return false};
+      if(dfs(0,0,new Set()))return res.slice()}
+    return null};
+  let br=solve(true);
+  if(!br)br=solve(false);
+  if(!br){ /* لا يوجد تركيب بمجموع مضبوط: أقرب مجموع بفروع من مواضيع مختلفة */
+    let best=null;
+    for(let a=0;a<300;a++){const s=sh(cands),p=[],tt=new Set();
+      for(const c of s){if(p.length>=3)break;if(!tt.has(c.tid)){p.push(c);tt.add(c.tid)}}
+      const sum=p.reduce((x,y)=>x+y.m,0),d=Math.abs(sum-target);
+      if(!best||d<best.d)best={d,p}}
+    br=best?best.p:[]}
+  const sum=br.reduce((x,y)=>x+y.m,0),reuse=br.filter(b=>topicUse.has(b.tid)).length;
+  return {k:'q',target,br:br.map(b=>({id:b.id,tid:b.tid})),sum,reuse,dup};
+}
+function m3Try(B,sel){
+  const ex=[],warn=[];let score=0;
+  const part=(kind,title,note,count,target,nm)=>{
+    ex.push({k:'sec',t:title,note});
+    const topics=sel(kind),topicUse=new Set(),itemUse=new Set();
+    for(let i=0;i<count;i++){
+      const q=m3Question(B,topics,target,topicUse,itemUse);
+      q.br.forEach(b=>{topicUse.add(b.tid);itemUse.add(b.id)});
+      if(q.sum!==target){score+=100;warn.push('سؤال '+nm+' رقم '+(i+1)+': مجموع الدرجات '+q.sum+' بدل '+target+' (أضف أسئلة من مواضيع أكثر)')}
+      if(q.reuse){score+=q.reuse;warn.push('سؤال '+nm+' رقم '+(i+1)+': تكرر موضوع واحد في أكثر من فرع لقلة المواضيع المختارة')}
+      if(q.dup){score+=50;warn.push('سؤال '+nm+' رقم '+(i+1)+': تكرر سؤال لقلة الأسئلة المختارة')}
+      delete q.reuse;delete q.dup;ex.push(q)}
+  };
+  part('gram','قواعد اللغة العربية:','ملاحظة: يُجيب المسلمون عن سؤالين ويُجيب غير المسلمين عن جميع الأسئلة.',3,15,'القواعد');
+  part('lit','الأدب والنصوص:','ملاحظة: يُجيب المسلمون عن سؤالين فقط ويُجيب غير المسلمين عن جميع الأسئلة.',3,10,'الأدب');
+  ex.push({k:'sec',t:'الإملاء والإنشاء:',note:'( ٥ ) درجات للإملاء و ( ٢٠ ) درجة للإنشاء.'});
+  const pool=kind=>sel(kind).map(t=>t.n.map(id=>({id,tid:t.id})));
+  /* الإملاء: نقطتان من موضوعين مختلفين إن أمكن */
+  const sp=sh(pool('spell')).map(a=>sh(a));let ids=[];
+  sp.forEach(a=>{if(ids.length<2)ids.push(a[0].id)});
+  if(ids.length<2){const all=[].concat(...sp).map(x=>x.id).filter(x=>!ids.includes(x));ids=ids.concat(all.slice(0,2-ids.length))}
+  if(ids.length<2){score+=100;warn.push('الإملاء: لا توجد نقطتان كافيتان')}
+  const es=sh([].concat(...pool('essay'))).slice(0,2).map(x=>x.id);
+  if(es.length<2){score+=100;warn.push('الإنشاء: اختر موضوعين')}
+  ex.push({k:'ie',sp:ids,es});
+  return {ex,warn,score};
+}
+function pickM3(B){
+  const sel=k=>B.topics.filter(t=>t.kind===k&&qg.topics.has(t.id)&&t.n.length);
+  let best=null;
+  for(let a=0;a<120;a++){const r=m3Try(B,sel);if(!best||r.score<best.score)best=r;if(!r.score)break}
+  lastWarn=best.warn;return best.ex;
+}
+function m3Lines(B,r){
+  const L=[],ex=r.exam;let n=cfgOf().m3start||1;
+  const mx=m=>m?' ( '+mk(m)+' )':'';
+  const branch=(id,pre)=>{
+    const it=B.q[id],out=[],ls=String(it.q).split('\n'),hs=it.subs&&it.subs.length,sm=hs&&it.subs.every(s=>s.m);
+    ls.forEach((ln,i)=>out.push({t:(i?'':pre)+ln+((i===ls.length-1&&!sm)?mx(it.m):''),ind:i?300:200}));
+    if(hs)it.subs.forEach((s,i)=>out.push({t:toAr(i+1)+') '+s.q+(sm?mx(s.m):''),ind:500}));
+    return out};
+  L.push({t:'اللغة العربية: ( ٧٥ درجة )',b:1,af:100});
+  ex.forEach(b=>{
+    if(b.k==='sec'){L.push({t:b.t+(b.note?' '+b.note:''),b:1,bf:160,keep:1});return}
+    if(b.k==='q'){const lab='س'+toAr(n++)+': ';b.br.forEach((x,i)=>branch(x.id,(i?'':lab)+BL4[i]+') ').forEach(l=>L.push(l)));return}
+    if(b.k==='ie'){
+      L.push({t:'س'+toAr(n++)+': أولاً: الإملاء: أجب عن نقطة واحدة:'+mx(b.sp.length?B.q[b.sp[0]].m:5),b:1,bf:140,keep:1});
+      b.sp.forEach((id,i)=>L.push({t:toAr(i+1)+') '+B.q[id].q,ind:300}));
+      L.push({t:'ثانياً: الإنشاء: اكتب في أحد الموضوعين الآتيين:'+mx(b.es.length?B.q[b.es[0]].m:20),b:1,bf:140,keep:1});
+      b.es.forEach((id,i)=>L.push({t:toAr(i+1)+') '+B.q[id].q,ind:300}))}
+  });
+  return L;
+}
+function m3Html(B,r){
+  const w=(r.warn&&r.warn.length)?'<div class="note" style="color:var(--no);margin-bottom:6px">⚠ '+r.warn.map(esc).join('<br>⚠ ')+'</div>':'';
+  return w+'<div class="item" style="flex-direction:column;align-items:stretch">'+m3Lines(B,r).map(l=>`<div style="margin-top:${l.b?12:4}px;${l.b?'font-weight:700;':''}padding-inline-start:${Math.round((l.ind||0)/20)}px">${nl(l.t)}</div>`).join('')+'</div>';
+}
+function m3Text(B,r){
+  return 'أسئلة '+cls().name+' — اللغة العربية (امتحان تحريري)\n\n'+m3Lines(B,r).map(l=>(l.bf?'\n':'')+(l.ind>=500?'      ':l.ind?'   ':'')+l.t.replace(/__/g,'')).join('\n');
+}
+const secH=(B,kind,title,hint)=>'<div class="note" style="margin-top:6px"><b>'+title+'</b> — '+hint+'</div><div class="row">'+B.topics.filter(t=>t.kind===kind).map(t=>chip(B,t)).join('')+'</div>';
+const m3Chips=B=>'<div class="row"><b>ترقيم الأسئلة:</b><button class="chip '+((cfgOf().m3start||1)===1?'on':'')+'" data-m3s="1">من س١</button><button class="chip '+(cfgOf().m3start===3?'on':'')+'" data-m3s="3">من س٣ (بعد أسئلة الإسلامية)</button></div>'
+  +secH(B,'gram','قواعد اللغة العربية','3 أسئلة × 15 درجة، ولكل فرع موضوع مختلف (يلزم 9 مواضيع، والعدد بين قوسين = الأسئلة المتوفرة)')
+  +secH(B,'lit','الأدب والنصوص','3 أسئلة × 10 درجات')
+  +secH(B,'spell','الإملاء','نقطتان يُجاب عن واحدة (5 درجات)')
+  +secH(B,'essay','الإنشاء','اختر موضوعين، يكتب التلميذ في أحدهما (20 درجة)');
+const m3Note=()=>'ورقة اللغة العربية للثالث المتوسط (75 درجة): قواعد 3 أسئلة × 15 + أدب ونصوص 3 أسئلة × 10 + إملاء 5 + إنشاء 20. المسلم يجيب عن سؤالين من القواعد وسؤالين من الأدب (ملاحظة في الورقة). درجات الفروع مأخوذة من بنك الأسئلة.';
+function m3Check(B){
+  const c=k=>B.topics.filter(t=>t.kind===k&&qg.topics.has(t.id)&&t.n.length);
+  const ng=c('gram').length,nl2=c('lit').length,ns=[].concat(...c('spell').map(t=>t.n)).length,ne=c('essay').length;
+  if(ng<3)return 'اختر 3 مواضيع على الأقل من القواعد (والمستحسن 9) من المواضيع التي فيها أسئلة';
+  if(nl2<3)return 'اختر 3 مواضيع على الأقل من الأدب والنصوص (والمستحسن 9)';
+  if(ns<2)return 'اختر من الإملاء ما يعطي نقطتين على الأقل';
+  if(ne<2)return 'اختر موضوعين من الإنشاء';
+  return '';
+}
 const chip=(B,t)=>`<button class="chip ${qg.topics.has(t.id)?'on':''}" data-qt="${t.id}">${esc(t.name)}${(B.card||B.arExam)?'':' ('+t.n.length+')'}</button>`;
-const chipsH=B=>B.arExam
+const chipsH=B=>B.m3?m3Chips(B):B.arExam
   ?'<div class="note" style="margin-top:4px"><b>التعبير</b> — اختر موضوعين (إذا اخترت أكثر من موضوعين يُؤخذ منها موضوعان عشوائياً، والتلميذ يجيب عن واحد)</div><div class="row">'+B.topics.filter(t=>t.kind==='essay').map(t=>chip(B,t)).join('')+'</div><div class="note"><b>القواعد</b> — اختر '+(cfgOf().etype===ETYPES[1]?'10 مواضيع أو أكثر (كل فرع من موضوع مختلف)':'6 مواضيع أو أكثر (كل فرع من موضوع مختلف)')+'</div><div class="row">'+B.topics.filter(t=>t.kind==='gram').map(t=>chip(B,t)).join('')+'</div><div class="note"><b>الخط</b> — اختر عبارة واحدة (وإذا لم تختر شيئاً تُختار عبارة تلقائياً)</div><div class="row">'+B.topics.filter(t=>t.kind==='khat').map(t=>chip(B,t)).join('')+'</div>'
   :'<div class="row">'+B.topics.map(t=>chip(B,t)).join('')+'</div>';
 const aetH=B=>B.arExam?'<div class="row"><b>نوع الامتحان:</b>'+ETYPES.slice(0,2).map(t=>`<button class="chip ${(cfgOf().etype===ETYPES[1])===(t===ETYPES[1])?'on':''}" data-aet="${t}">${t}</button>`).join('')+'</div>':'';
-const exNote=B=>B.arExam?'امتحان اللغة العربية التحريري: التعبير (موضوعان والتلميذ يجيب عن واحد) + القواعد ('+(cfgOf().etype===ETYPES[1]?'خمسة':'ثلاثة')+' أسئلة، كل سؤال من فرعين، وكل فرع من موضوع مختلف) + الخط (سؤال واحد)':isM4(qg.key)?'الامتحان التحريري (من 10 درجات): خمسة أسئلة — س١ وس٣ وس٥ من فرعين يجيب عنهما التلميذ، وس٢ وس٤ من ثلاثة فروع يجيب التلميذ عن فرعين فقط':'الامتحان التحريري: خمسة أسئلة — س١ وس٢ وس٤ من فرعين، وس٣ وس٥ من ثلاثة فروع يجيب التلميذ عن فرعين فقط';
+const exNote=B=>B.m3?m3Note():B.arExam?'امتحان اللغة العربية التحريري: التعبير (موضوعان والتلميذ يجيب عن واحد) + القواعد ('+(cfgOf().etype===ETYPES[1]?'خمسة':'ثلاثة')+' أسئلة، كل سؤال من فرعين، وكل فرع من موضوع مختلف) + الخط (سؤال واحد)':isM4(qg.key)?'الامتحان التحريري (من 10 درجات): خمسة أسئلة — س١ وس٣ وس٥ من فرعين يجيب عنهما التلميذ، وس٢ وس٤ من ثلاثة فروع يجيب التلميذ عن فرعين فقط':'الامتحان التحريري: خمسة أسئلة — س١ وس٢ وس٤ من فرعين، وس٣ وس٥ من ثلاثة فروع يجيب التلميذ عن فرعين فقط';
 function showQ(){
   const A=document.querySelector('#app'),c=cls(),s=sec();S.qgen=S.qgen||{};
   const keys=Object.keys(BANK);
-  if(!qg.key||qg.cn!==c.id){qg.cn=c.id;qg.key=keys.find(k=>c.name.includes(k.split('|')[0].replace('الصف ','')))||keys[0];qg.topics=new Set();qg.cnt=BANK[qg.key].def||3;qg.mode='oral'}
+  if(!qg.key||qg.cn!==c.id){qg.cn=c.id;const mid=/المتوسط/.test(c.name),isMid=k=>/المتوسط/.test(k);qg.key=keys.find(k=>isMid(k)===mid&&c.name.includes(k.split('|')[0].replace('الصف ','')))||keys.find(k=>isMid(k)===mid)||keys[0];qg.topics=new Set();qg.cnt=BANK[qg.key].def||3;qg.mode='oral'}
   const B=BANK[qg.key],r=S.qgen[s.id]&&S.qgen[s.id].key===qg.key?S.qgen[s.id]:null;
-  const exW=B.arExam||(B.exam&&qg.mode==='written');
+  const exW=B.arExam||B.m3||(B.exam&&qg.mode==='written');
   A.innerHTML=`<button class="btn" id="qb">→ الرئيسية</button><div class="hd">🎲 أسئلة تلقائية</div>
   <div class="note">${esc(c.name)} — ${esc(s.name)} · ${s.students.length} تلميذ</div>
   <div class="row"><button class="btn" id="psb">🏫 ${cfgOf().school?'المدرسة: '+esc(cfgOf().school):'اكتب اسم المدرسة'}</button></div>
@@ -267,6 +383,7 @@ function showQ(){
     A.querySelector('#ppr').onclick=()=>{if(need())window.Paper.print(buildPaper(B,s,r,c))};
   }
   A.querySelector('#qb').onclick=()=>go('home');
+  A.querySelectorAll('[data-m3s]').forEach(b=>b.onclick=()=>{cfgOf().m3start=+b.dataset.m3s;save();showQ()});
   A.querySelectorAll('[data-aet]').forEach(b=>b.onclick=()=>{cfgOf().etype=b.dataset.aet;c.sections.forEach(x=>{delete S.qgen[x.id]});save();showQ()});
   A.querySelector('#qk').onchange=e=>{qg.key=e.target.value;qg.topics=new Set();qg.cnt=BANK[qg.key].def||3;qg.mode='oral';showQ()};
   if(A.querySelector('#qmo')){A.querySelector('#qmo').onclick=()=>{qg.mode='oral';qg.cnt=3;showQ()};A.querySelector('#qmw').onclick=()=>{qg.mode='written';qg.cnt=5;showQ()}}
@@ -281,7 +398,8 @@ function showQ(){
       const need=cfgOf().etype===ETYPES[1]?10:6;
       if(ng<need){alert('كل فرع في القواعد يكون من موضوع مختلف، لذلك اختر '+need+' مواضيع على الأقل من القواعد (اخترت '+ng+')');return}
     }
-    if(B.arExam||(B.exam&&qg.mode==='written')){const ex=pickExam(B);c.sections.forEach(x=>{S.qgen[x.id]={key:qg.key,exam:ex,date:today()}});save();showQ();return}
+    if(B.m3){const er=m3Check(B);if(er){alert(er);return}}
+    if(B.arExam||B.m3||(B.exam&&qg.mode==='written')){const ex=pickExam(B);c.sections.forEach(x=>{S.qgen[x.id]={key:qg.key,exam:ex,warn:B.m3?lastWarn:undefined,date:today()}});save();showQ();return}
     if(B.shared||(B.modes&&qg.mode==='written')){const pool=[...new Set([].concat(...B.topics.filter(t=>qg.topics.has(t.id)).map(t=>t.n)))],ids=sh(pool).slice(0,qg.cnt);
       c.sections.forEach(x=>{S.qgen[x.id]={key:qg.key,shared:ids,date:today()}});save();showQ();return}
     if(!s.students.length){alert('لا يوجد تلاميذ في هذه الشعبة');return}
