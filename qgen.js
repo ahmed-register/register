@@ -144,16 +144,17 @@ function pickArabic(B){
   const on=t=>qg.topics.has(t.id);
   const ess=sh(B.topics.filter(t=>t.kind==='essay'&&on(t)));
   const gr=sh(B.topics.filter(t=>t.kind==='gram'&&on(t)));
-  const used=new Set(),st={p:0},out=[];
-  out.push({n:1,rule:'one',br:ess.slice(0,2).map(t=>({ids:[t.n[0]],tid:t.id}))});
+  const out=[];
+  out.push({n:1,lab:'التعبير',rule:'one',br:ess.slice(0,2).map(t=>({ids:[t.n[0]],tid:t.id}))});
   const ng=cfgOf().etype===ETYPES[1]?5:3;
+  /* القواعد: كل فرع من موضوع مختلف، ولا يتكرر موضوع في الامتحان كله */
   for(let i=0;i<ng;i++){
-    const a=takeBranch(gr,2,used,st);
-    out.push({n:out.length+1,rule:'both',br:a.ids.map(x=>({ids:[x],tid:a.tid}))});
+    const br=[0,1].map(k=>{const t=gr[(i*2+k)%gr.length];return {ids:[t.n[Math.floor(Math.random()*t.n.length)]],tid:t.id}});
+    out.push({n:i+1,lab:'القواعد س'+D5[i],rule:'both',br});
   }
   const ks=B.topics.filter(t=>t.kind==='khat'),kon=ks.filter(on),kp=kon.length?kon:ks;
   const kt=kp[Math.floor(Math.random()*kp.length)];
-  out.push({n:out.length+1,rule:'single',br:[{ids:[kt.n[0]],tid:kt.id}]});
+  out.push({n:ng+1,lab:'الخط',rule:'single',br:[{ids:[kt.n[0]],tid:kt.id}]});
   return out;
 }
 function pickExam(B){
@@ -162,13 +163,14 @@ function pickExam(B){
   const plan=isM4(qg.key)?PLAN_M4:PLAN_OLD;
   return plan.map((q,i)=>({n:i+1,rule:q.rule,br:q.k.map(k=>takeBranch(order,k,used,st))}));
 }
+const qlab=q=>q.lab||('س'+D5[q.n-1]);
 const nl=t=>esc(t).replace(/\n/g,'<br>');
 function examHtml(B,r){
   const ans=n=>qg.ans&&B.q[n].a?`<div class="note" style="color:var(--ok)">← ${nl(B.q[n].a)}</div>`:'';
   const box='<div class="item" style="flex-direction:column;align-items:stretch">';
   return r.exam.map(q=>{
-    if(q.rule==='single'){const n=q.br[0].ids[0];return box+`<div><b>س${D5[q.n-1]} /</b> ${nl(clean(B.q[n].q))}${ans(n)}</div></div>`}
-    return box+`<b>س${D5[q.n-1]} / ${RL[q.rule]}:</b>`+q.br.map((b,bi)=>b.ids.length===1
+    if(q.rule==='single'){const n=q.br[0].ids[0];return box+`<div><b>${qlab(q)} /</b> ${nl(clean(B.q[n].q))}${ans(n)}</div></div>`}
+    return box+`<b>${qlab(q)} / ${RL[q.rule]}:</b>`+q.br.map((b,bi)=>b.ids.length===1
       ?`<div style="margin-top:8px"><b>${BL[bi]}/</b> ${nl(clean(B.q[b.ids[0]].q))}${ans(b.ids[0])}</div>`
       :`<div style="margin-top:8px"><b>${BL[bi]}/</b>${b.ids.map((n,k)=>`<div style="margin-top:4px;padding-inline-start:12px">${k+1}- ${nl(clean(B.q[n].q))}${ans(n)}</div>`).join('')}</div>`).join('')+'</div>';
   }).join('');
@@ -183,7 +185,7 @@ function pick(B,s){
 }
 function qText(B,s,r){
   if(r.exam){const tx=n=>clean(B.q[n].q)+(qg.ans&&B.q[n].a?'\n        ← '+B.q[n].a:'');
-    return 'أسئلة '+cls().name+' — '+qg.key.split('|')[1]+' (امتحان تحريري)\n\n'+r.exam.map(q=>q.rule==='single'?'س'+D5[q.n-1]+': '+tx(q.br[0].ids[0]):'س'+D5[q.n-1]+': '+RL[q.rule]+'\n'+q.br.map((b,bi)=>'  '+BL[bi]+') '+b.ids.map((n,k)=>(b.ids.length>1?(k+1)+'- ':'')+tx(n)).join('\n      ')).join('\n')).join('\n\n')}
+    return 'أسئلة '+cls().name+' — '+qg.key.split('|')[1]+' (امتحان تحريري)\n\n'+r.exam.map(q=>q.rule==='single'?qlab(q)+': '+tx(q.br[0].ids[0]):qlab(q)+': '+RL[q.rule]+'\n'+q.br.map((b,bi)=>'  '+BL[bi]+') '+b.ids.map((n,k)=>(b.ids.length>1?(k+1)+'- ':'')+tx(n)).join('\n      ')).join('\n')).join('\n\n')}
   if(r.shared)return 'أسئلة '+cls().name+' — '+qg.key.split('|')[1]+'\n\n'+r.shared.map((n,j)=>{const it=item(B,n);return (j+1)+') '+it.l+'\n   '+it.parts[0].x[0].split('\n').join('\n   ')+(qg.ans&&it.a?'\n   ← '+it.a:'')}).join('\n\n');
   const sorted=[...s.students].sort((x,y)=>x.name.localeCompare(y.name,'ar'));
   return 'أسئلة '+s.name+'\n\n'+sorted.map((t,i)=>(i+1)+'. '+t.name+'\n'+(r.per[t.id]||[]).map((n,j)=>{const it=item(B,n);
@@ -207,8 +209,8 @@ function buildPaper(B,s,r,c){
   if(r.exam){
     P('اسم الطالب: ..............................................   الشعبة: ..............',{b:1,af:160});
     r.exam.forEach(x=>{
-      if(x.rule==='single'){x.br[0].ids.forEach(n=>addItem(n,'س'+toAr(x.n)+' / ',0));return}
-      P('س'+toAr(x.n)+' / '+(x.rule==='both'?'أجب عن الفرعين الآتيين':RL[x.rule])+':',{b:1,bf:140,keep:1});
+      if(x.rule==='single'){x.br[0].ids.forEach(n=>addItem(n,(x.lab||'س'+toAr(x.n))+' / ',0));return}
+      P((x.lab||'س'+toAr(x.n))+' / '+(x.rule==='both'?'أجب عن الفرعين الآتيين':RL[x.rule])+':',{b:1,bf:140,keep:1});
       x.br.forEach((b,bi)=>{
         if(b.ids.length>1){P(BL[bi]+' /',{b:1,ind:200,keep:1});b.ids.forEach((n,k)=>addItem(n,toAr(k+1)+'- ',500))}
         else b.ids.forEach(n=>addItem(n,BL[bi]+' / ',200));
@@ -228,10 +230,10 @@ function buildPaper(B,s,r,c){
 }
 const chip=(B,t)=>`<button class="chip ${qg.topics.has(t.id)?'on':''}" data-qt="${t.id}">${esc(t.name)}${(B.card||B.arExam)?'':' ('+t.n.length+')'}</button>`;
 const chipsH=B=>B.arExam
-  ?'<div class="note" style="margin-top:4px"><b>التعبير</b> — اختر موضوعين (إذا اخترت أكثر من موضوعين يُؤخذ منها موضوعان عشوائياً، والتلميذ يجيب عن واحد)</div><div class="row">'+B.topics.filter(t=>t.kind==='essay').map(t=>chip(B,t)).join('')+'</div><div class="note"><b>القواعد</b> — اختر المواضيع</div><div class="row">'+B.topics.filter(t=>t.kind==='gram').map(t=>chip(B,t)).join('')+'</div><div class="note"><b>الخط</b> — اختر عبارة واحدة (وإذا لم تختر شيئاً تُختار عبارة تلقائياً)</div><div class="row">'+B.topics.filter(t=>t.kind==='khat').map(t=>chip(B,t)).join('')+'</div>'
+  ?'<div class="note" style="margin-top:4px"><b>التعبير</b> — اختر موضوعين (إذا اخترت أكثر من موضوعين يُؤخذ منها موضوعان عشوائياً، والتلميذ يجيب عن واحد)</div><div class="row">'+B.topics.filter(t=>t.kind==='essay').map(t=>chip(B,t)).join('')+'</div><div class="note"><b>القواعد</b> — اختر '+(cfgOf().etype===ETYPES[1]?'10 مواضيع أو أكثر (كل فرع من موضوع مختلف)':'6 مواضيع أو أكثر (كل فرع من موضوع مختلف)')+'</div><div class="row">'+B.topics.filter(t=>t.kind==='gram').map(t=>chip(B,t)).join('')+'</div><div class="note"><b>الخط</b> — اختر عبارة واحدة (وإذا لم تختر شيئاً تُختار عبارة تلقائياً)</div><div class="row">'+B.topics.filter(t=>t.kind==='khat').map(t=>chip(B,t)).join('')+'</div>'
   :'<div class="row">'+B.topics.map(t=>chip(B,t)).join('')+'</div>';
 const aetH=B=>B.arExam?'<div class="row"><b>نوع الامتحان:</b>'+ETYPES.slice(0,2).map(t=>`<button class="chip ${(cfgOf().etype===ETYPES[1])===(t===ETYPES[1])?'on':''}" data-aet="${t}">${t}</button>`).join('')+'</div>':'';
-const exNote=B=>B.arExam?'امتحان اللغة العربية التحريري: التعبير (موضوعان والتلميذ يجيب عن واحد) + القواعد ('+(cfgOf().etype===ETYPES[1]?'خمسة':'ثلاثة')+' أسئلة، كل سؤال من فرعين) + الخط (سؤال واحد)':isM4(qg.key)?'الامتحان التحريري (من 10 درجات): خمسة أسئلة — س١ وس٣ وس٥ من فرعين يجيب عنهما التلميذ، وس٢ وس٤ من ثلاثة فروع يجيب التلميذ عن فرعين فقط':'الامتحان التحريري: خمسة أسئلة — س١ وس٢ وس٤ من فرعين، وس٣ وس٥ من ثلاثة فروع يجيب التلميذ عن فرعين فقط';
+const exNote=B=>B.arExam?'امتحان اللغة العربية التحريري: التعبير (موضوعان والتلميذ يجيب عن واحد) + القواعد ('+(cfgOf().etype===ETYPES[1]?'خمسة':'ثلاثة')+' أسئلة، كل سؤال من فرعين، وكل فرع من موضوع مختلف) + الخط (سؤال واحد)':isM4(qg.key)?'الامتحان التحريري (من 10 درجات): خمسة أسئلة — س١ وس٣ وس٥ من فرعين يجيب عنهما التلميذ، وس٢ وس٤ من ثلاثة فروع يجيب التلميذ عن فرعين فقط':'الامتحان التحريري: خمسة أسئلة — س١ وس٢ وس٤ من فرعين، وس٣ وس٥ من ثلاثة فروع يجيب التلميذ عن فرعين فقط';
 function showQ(){
   const A=document.querySelector('#app'),c=cls(),s=sec();S.qgen=S.qgen||{};
   const keys=Object.keys(BANK);
@@ -276,7 +278,8 @@ function showQ(){
     if(B.arExam){
       const ne=B.topics.filter(t=>t.kind==='essay'&&qg.topics.has(t.id)).length,ng=B.topics.filter(t=>t.kind==='gram'&&qg.topics.has(t.id)).length;
       if(ne<2){alert('اختر موضوعين على الأقل من مواضيع التعبير');return}
-      if(ng<1){alert('اختر موضوعاً واحداً على الأقل من القواعد');return}
+      const need=cfgOf().etype===ETYPES[1]?10:6;
+      if(ng<need){alert('كل فرع في القواعد يكون من موضوع مختلف، لذلك اختر '+need+' مواضيع على الأقل من القواعد (اخترت '+ng+')');return}
     }
     if(B.arExam||(B.exam&&qg.mode==='written')){const ex=pickExam(B);c.sections.forEach(x=>{S.qgen[x.id]={key:qg.key,exam:ex,date:today()}});save();showQ();return}
     if(B.shared||(B.modes&&qg.mode==='written')){const pool=[...new Set([].concat(...B.topics.filter(t=>qg.topics.has(t.id)).map(t=>t.n)))],ids=sh(pool).slice(0,qg.cnt);
