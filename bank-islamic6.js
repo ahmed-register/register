@@ -59,7 +59,6 @@ const ETYPES=['امتحانات نصف السنة','امتحانات نهاية 
 function buildPaper(ex,c,cfg){
   const head={school:cfg.school||'',cls:c.name.replace(/^الصف\s*/,''),subj:SUBJ,time:cfg.time||'',etype:cfg.etype||ETYPES[0],year:cfg.year||'2026/2027'};
   const body=[],P=(t,o)=>body.push(Object.assign({k:'p',t},o||{}));
-  P('اسم الطالب: ..............................................   الشعبة: ..............',{b:1,af:160});
   ex.parts.forEach(p=>{
     P(p.head+' '+pts(p.pts),{b:1,bf:200,af:60,keep:1,sz:28});
     p.subs.forEach(s=>{

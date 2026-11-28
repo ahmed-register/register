@@ -120,7 +120,13 @@ window.QBANK=BANK;
 
 let qg={key:null,cn:null,topics:new Set(),cnt:3,ans:false,mode:'oral'};
 const sh=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-const clean=s=>String(s==null?'':s).replace(/^س[\d٠-٩]+\s*\/\s*/,'');
+/* الكسور الاعتيادية: تُحوَّل إلى رمز ⟦عدد صحيح|بسط|مقام⟧ ثم تُعرض بسطاً وخط كسر ومقاماً */
+const DG='[٠-٩0-9]+';
+const FR=t=>t.replace(new RegExp('(?<![\\/٠-٩0-9]\\s*)('+DG+')\\s*و\\s*('+DG+')\\s*\\/\\s*('+DG+')','g'),'⟦$1|$2|$3⟧').replace(new RegExp('('+DG+')\\s*\\/\\s*('+DG+')','g'),'⟦|$1|$2⟧');
+const frH=t=>t.replace(/⟦([^|⟧]*)\|([^|⟧]*)\|([^⟧]*)⟧/g,(m,w,n,d)=>(w?'<span class="fw">'+w+'</span>':'')+'<span class="fr"><span class="fn">'+n+'</span><span class="fd">'+d+'</span></span>');
+const frT=t=>String(t).replace(/⟦([^|⟧]*)\|([^|⟧]*)\|([^⟧]*)⟧/g,(m,w,n,d)=>(w?w+' ':'')+n+'/'+d);
+if(!document.getElementById('frcss')){const st=document.createElement('style');st.id='frcss';st.textContent='.fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 3px;line-height:1.3}.fr .fn{display:block;border-bottom:1.5px solid currentColor;padding:0 4px}.fr .fd{display:block;padding:0 4px}.fw{margin-inline-start:3px}';document.head.appendChild(st)}
+const clean=s=>FR(String(s==null?'':s).replace(/^س[\d٠-٩]+\s*\/\s*/,''));
 const item=(B,n)=>{const it=B.q[n];return it.parts?{parts:it.parts,a:null}:{parts:[{t:it.l||'',x:[clean(it.q)]}],a:it.a,l:it.l}};
 const D5=['١','٢','٣','٤','٥','٦','٧','٨','٩'],BL=['أ','ب','ج'];
 const RL={both:'أجب عن الفرعين',two:'أجب عن فرعين فقط',one:'أجب عن فرع واحد فقط'};
@@ -164,7 +170,7 @@ function pickExam(B){
   return plan.map((q,i)=>({n:i+1,rule:q.rule,br:q.k.map(k=>takeBranch(order,k,used,st))}));
 }
 const qlab=q=>q.lab||('س'+D5[q.n-1]);
-const nl=t=>esc(t).replace(/__(.+?)__/g,'<u>$1</u>').replace(/\n/g,'<br>');
+const nl=t=>frH(esc(t).replace(/__(.+?)__/g,'<u>$1</u>').replace(/\n/g,'<br>'));
 function examHtml(B,r){
   const ans=n=>qg.ans&&B.q[n].a?`<div class="note" style="color:var(--ok)">← ${nl(B.q[n].a)}</div>`:'';
   const box='<div class="item" style="flex-direction:column;align-items:stretch">';
@@ -183,7 +189,8 @@ function pick(B,s){
     per[t.id]=mine});
   return per;
 }
-function qText(B,s,r){
+function qText(B,s,r){return frT(qText0(B,s,r))}
+function qText0(B,s,r){
   if(r.exam){const tx=n=>clean(B.q[n].q)+(qg.ans&&B.q[n].a?'\n        ← '+B.q[n].a:'');
     return 'أسئلة '+cls().name+' — '+qg.key.split('|')[1]+' (امتحان تحريري)\n\n'+r.exam.map(q=>q.rule==='single'?qlab(q)+': '+tx(q.br[0].ids[0]):qlab(q)+': '+RL[q.rule]+'\n'+q.br.map((b,bi)=>'  '+BL[bi]+') '+b.ids.map((n,k)=>(b.ids.length>1?(k+1)+'- ':'')+tx(n)).join('\n      ')).join('\n')).join('\n\n')}
   if(r.shared)return 'أسئلة '+cls().name+' — '+qg.key.split('|')[1]+'\n\n'+r.shared.map((n,j)=>{const it=item(B,n);return (j+1)+') '+it.l+'\n   '+it.parts[0].x[0].split('\n').join('\n   ')+(qg.ans&&it.a?'\n   ← '+it.a:'')}).join('\n\n');
@@ -194,7 +201,7 @@ function qText(B,s,r){
 function qHtml(B,n,j){
   const it=item(B,n);
   if(B.card)return `<div style="margin-top:8px;padding:8px 10px;border:1px dashed var(--bd);border-radius:12px">${it.parts.map(p=>`<div style="margin:3px 0"><b>${esc(p.t)}:</b> ${p.x.map(esc).join('<br>• ')}</div>`).join('')}</div>`;
-  return `<div style="margin-top:8px">${j+1}) ${it.l?`<b>${esc(it.l)}</b><br>`:''}${esc(it.parts[0].x[0]).replace(/\n/g,'<br>')}${qg.ans&&it.a?`<div class="note" style="color:var(--ok)">← ${esc(it.a)}</div>`:''}</div>`;
+  return `<div style="margin-top:8px">${j+1}) ${it.l?`<b>${esc(it.l)}</b><br>`:''}${frH(esc(it.parts[0].x[0])).replace(/\n/g,'<br>')}${qg.ans&&it.a?`<div class="note" style="color:var(--ok)">← ${esc(it.a)}</div>`:''}</div>`;
 }
 const toAr=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
 const ETYPES=['امتحانات نصف السنة','امتحانات نهاية السنة','امتحانات شهرية'];
@@ -207,7 +214,6 @@ function buildPaper(B,s,r,c){
   const addItem=(n,pref,ind)=>{paperLines(B,n).forEach((ln,i)=>P((i===0?pref:'')+ln,{ind}));if(qg.ans&&B.q[n].a)P('الإجابة: '+B.q[n].a,{ind,clr:'1F7A3A',sz:22})};
   const sorted=[...s.students].sort((x,y)=>x.name.localeCompare(y.name,'ar'));
   if(r.exam){
-    P('اسم الطالب: ..............................................   الشعبة: ..............',{b:1,af:160});
     r.exam.forEach(x=>{
       if(x.rule==='single'){x.br[0].ids.forEach(n=>addItem(n,(x.lab||'س'+toAr(x.n))+' / ',0));return}
       P((x.lab||'س'+toAr(x.n))+' / '+(x.rule==='both'?'أجب عن الفرعين الآتيين':RL[x.rule])+':',{b:1,bf:140,keep:1});
@@ -217,7 +223,6 @@ function buildPaper(B,s,r,c){
       });
     });
   }else if(r.shared){
-    P('اسم الطالب: ..............................................   الشعبة: ..............',{b:1,af:160});
     r.shared.forEach((n,j)=>addItem(n,'س'+toAr(j+1)+' / ',0));
   }else{
     P('الشعبة: '+s.name,{b:1});

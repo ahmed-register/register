@@ -24,12 +24,22 @@ const X=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').repla
 /* اسم المعلم: من الورقة نفسها أو من المحفوظ لكل مادة */
 const teacherOf=s=>{try{return (((S.cfg||{}).teachers||{})[s]||'').trim()}catch(e){return ''}};
 const TCH=m=>((m.head&&m.head.teacher)||teacherOf(m.head&&m.head.subj)||'').trim();
+const TOK=/⟦([^|⟧]*)\|([^|⟧]*)\|([^⟧]*)⟧/g;
+const frT=t=>String(t).replace(TOK,(m,w,n,d)=>(w?w+' ':'')+n+'/'+d);
+const frH=t=>t.replace(TOK,(m,w,n,d)=>(w?'<span class="fw">'+w+'</span>':'')+'<span class="fr"><span class="fn">'+n+'</span><span class="fd">'+d+'</span></span>');
 const FONT='<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>';
 function runs(t,o){
   const sz=o.sz||26;
   const rp=u=>'<w:rPr>'+FONT+(o.b?'<w:b/><w:bCs/>':'')+(o.clr?`<w:color w:val="${o.clr}"/>`:'')+`<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`+(u?'<w:u w:val="single"/>':'')+'<w:rtl/></w:rPr>';
+  const mr=x=>'<m:r><m:rPr><m:sty m:val="p"/></m:rPr><w:rPr>'+FONT+(o.b?'<w:b/>':'')+`<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr><m:t>${X(x)}</m:t></m:r>`;
+  const txt=(seg,u)=>seg===''?'':'<w:r>'+rp(u)+seg.split('\n').map(x=>`<w:t xml:space="preserve">${X(x)}</w:t>`).join('<w:br/>')+'</w:r>';
+  /* كسر اعتيادي: عدد صحيح (إن وجد) ثم بسط وخط كسر ومقام */
+  const frac=(w,n,d)=>(w?txt(w+' ',false):'')+'<m:oMath><m:f><m:num>'+mr(n)+'</m:num><m:den>'+mr(d)+'</m:den></m:f></m:oMath>';
+  const piece=(seg,u)=>{let out='',last=0,m;TOK.lastIndex=0;
+    while((m=TOK.exec(seg))){out+=txt(seg.slice(last,m.index),u)+frac(m[1],m[2],m[3]);last=m.index+m[0].length}
+    return out+txt(seg.slice(last),u)};
   /* __كلمة__ = كلمة تحتها خط */
-  return String(t).split('__').map((seg,i)=>seg===''?'':'<w:r>'+rp(i%2===1)+seg.split('\n').map(x=>`<w:t xml:space="preserve">${X(x)}</w:t>`).join('<w:br/>')+'</w:r>').join('');
+  return String(t).split('__').map((seg,i)=>piece(seg,i%2===1)).join('');
 }
 function para(t,o){o=o||{};
   const jc=o.jc==='c'?'<w:jc w:val="center"/>':o.jc==='l'?'<w:jc w:val="right"/>':'';
@@ -50,11 +60,30 @@ function table(b){
   const row=(cells,hd)=>'<w:tr><w:trPr><w:cantSplit/>'+(hd?'<w:tblHeader/>':'')+'</w:trPr>'+cells.map((c,i)=>cell(ws[i],(Array.isArray(c)?c:[c]).map(x=>para(String(x),{b:hd?1:0,sz:hd?24:24,jc:hd||i===0?'c':'',af:30})).join(''),{shd:hd})).join('')+'</w:tr>';
   return '<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="9638" w:type="dxa"/><w:tblBorders>'+bd+'</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+ws.map(w=>`<w:gridCol w:w="${w}"/>`).join('')+'</w:tblGrid>'+row(b.head,true)+b.rows.map(r=>row(r.map((c,i)=>i===2?c:c),false)).join('')+'</w:tbl>'+para('',{af:0});
 }
+/* الامتحان التحريري في ورقة واحدة: نختار أكبر حجم خط يكفي الصفحة (تقدير) */
+const single=m=>!m.body.some(b=>b.k==='t');
+function fitDoc(m){
+  const cands=[26,24,22,21,20,19,18,17,16];
+  if(!single(m))return {S:26,sc:1,top:850};
+  const est=(S,top)=>{
+    const sc=S/26,W=481.9;let h=108;
+    m.body.forEach(b=>{
+      const sz=(b.sz?Math.min(b.sz,S):S)/2,vis=frT(String(b.t).replace(/__/g,'')),hasF=/⟦/.test(b.t);
+      const w=Math.max(120,W-(b.ind||0)/20);
+      const lines=vis.split('\n').reduce((a,x)=>a+Math.max(1,Math.ceil(x.length*sz*0.56/w)),0);
+      h+=lines*sz*(hasF?2.2:1.25)+((b.bf||0)+(b.af==null?80:b.af))/20*sc;
+    });
+    return {h,avail:(16838-2*top)/20-14};
+  };
+  for(const S of cands){const e=est(S,850);if(e.h<=e.avail)return {S,sc:S/26,top:850}}
+  return {S:16,sc:16/26,top:620};
+}
 function docXml(m){
-  const body=m.body.map(b=>b.k==='t'?table(b):para(b.t,{b:b.b,ind:b.ind,bf:b.bf,af:b.af,keep:b.keep,clr:b.clr,sz:b.sz||26,jc:b.jc})).join('');
+  const F=fitDoc(m);
+  const body=m.body.map(b=>b.k==='t'?table(b):para(b.t,{b:b.b,ind:b.ind,bf:b.bf==null?undefined:Math.round(b.bf*F.sc),af:b.af==null?Math.round(80*F.sc):Math.round(b.af*F.sc),keep:b.keep,clr:b.clr,sz:b.sz?Math.min(b.sz,F.S):F.S,jc:b.jc})).join('');
   const t=TCH(m);
-  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>'+head(m)+body
-   +'<w:sectPr>'+(t?'<w:footerReference w:type="default" r:id="rId1"/>':'')+'<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="1134" w:bottom="850" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>'+head(m)+body
+   +'<w:sectPr>'+(t?'<w:footerReference w:type="default" r:id="rId1"/>':'')+'<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="'+F.top+'" w:right="1134" w:bottom="'+F.top+'" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>';
 }
 /* الشريط السفلي: اسم المعلم على يسار الصفحة */
 function footerXml(t){
@@ -80,7 +109,7 @@ const blobOf=m=>new Blob([docxBytes(m)],{type:MIME});
 function plain(m){
   const h=m.head,L=[];
   L.push('بسم الله الرحمن الرحيم',(h.etype||'')+' للعام '+(h.year||''),(h.school?'إدارة مدرسة '+h.school:''),'الصف: '+(h.cls||'')+' | المادة: '+(h.subj||'')+(h.time?' | الوقت: '+h.time:''),'');
-  m.body.forEach(b=>{if(b.k==='t'){b.rows.forEach(r=>{L.push(r[0]+'. '+r[1]);(Array.isArray(r[2])?r[2]:[r[2]]).forEach(x=>L.push('   '+x));L.push('')})}else L.push((b.ind?'   ':'')+String(b.t).replace(/__/g,''))});
+  m.body.forEach(b=>{if(b.k==='t'){b.rows.forEach(r=>{L.push(r[0]+'. '+r[1]);(Array.isArray(r[2])?r[2]:[r[2]]).forEach(x=>L.push('   '+x));L.push('')})}else L.push((b.ind?'   ':'')+frT(String(b.t).replace(/__/g,'')))});
   const t=TCH(m);if(t)L.push('','اسم المعلم: '+t);
   return L.filter((x,i,a)=>!(x===''&&a[i-1]==='')).join('\n');
 }
@@ -100,11 +129,11 @@ async function share(m){
 function htmlOf(m){
   const h=m.head,e=X,t=TCH(m);
   const bodyH=m.body.map(b=>{
-    if(b.k==='t')return '<table class="g"><tr>'+b.head.map((x,i)=>`<th style="width:${b.w[i]}%">${e(x)}</th>`).join('')+'</tr>'+b.rows.map(r=>'<tr>'+r.map((c,i)=>`<td${i===0?' class="c"':''}>${(Array.isArray(c)?c:[c]).map(x=>e(x)).join('<br>')}</td>`).join('')+'</tr>').join('')+'</table>';
-    return `<p style="${b.b?'font-weight:700;':''}${b.ind?'margin-inline-start:'+Math.round(b.ind/20*1.33)+'px;':''}${b.bf?'margin-top:'+Math.round(b.bf/15)+'px;':''}${b.clr?'color:#'+b.clr+';':''}${b.sz&&b.sz<26?'font-size:14px;':''}">${e(b.t).replace(/__(.+?)__/g,'<u>$1</u>').replace(/\n/g,'<br>')}</p>`;
+    if(b.k==='t')return '<table class="g"><tr>'+b.head.map((x,i)=>`<th style="width:${b.w[i]}%">${e(x)}</th>`).join('')+'</tr>'+b.rows.map(r=>'<tr>'+r.map((c,i)=>`<td${i===0?' class="c"':''}>${(Array.isArray(c)?c:[c]).map(x=>frH(e(x))).join('<br>')}</td>`).join('')+'</tr>').join('')+'</table>';
+    return `<p style="${b.b?'font-weight:700;':''}${b.ind?'margin-inline-start:'+Math.round(b.ind/20*1.33)+'px;':''}${b.bf?'margin-top:'+Math.round(b.bf/15)+'px;':''}${b.clr?'color:#'+b.clr+';':''}${b.sz&&b.sz<26?'font-size:14px;':''}">${frH(e(b.t).replace(/__(.+?)__/g,'<u>$1</u>').replace(/\n/g,'<br>'))}</p>`;
   }).join('');
-  return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>'+e(m.name||'')+'</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,Tahoma,sans-serif;direction:rtl;font-size:16px;color:#000;margin:0;line-height:1.7}p{margin:2px 0 6px}table.h{width:100%;border-collapse:collapse}table.h td{vertical-align:top;width:33.3%;padding:0 4px}.hl{border-bottom:2px solid #000;margin:8px 0 12px}table.g{width:100%;border-collapse:collapse;margin-top:6px}table.g th,table.g td{border:1px solid #555;padding:4px 6px;vertical-align:top}table.g th{background:#e7ecf5}table.g tr{page-break-inside:avoid}.c{text-align:center}'+(t?'.ft{position:fixed;bottom:0;left:0;font-weight:700;font-size:15px}body{padding-bottom:30px}':'')+'</style></head><body>'
-   +'<table class="h"><tr><td style="text-align:right;font-weight:700">'+(h.school?'إدارة مدرسة '+e(h.school):'إدارة المدرسة: .............')+'</td><td style="text-align:center;font-weight:700"><div style="font-size:21px">بسم الله الرحمن الرحيم</div><div>'+e(h.etype||'')+' للعام '+e(h.year||'')+'</div></td><td style="text-align:left;font-weight:700">الصف: '+e(h.cls||'.........')+'<br>المادة: '+e(h.subj||'.........')+'<br>الوقت: '+e(h.time||'.........')+'</td></tr></table><div class="hl"></div>'+bodyH+(t?'<div class="ft">اسم المعلم: '+e(t)+'</div>':'')+'</body></html>';
+  return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>'+e(m.name||'')+'</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,Tahoma,sans-serif;direction:rtl;font-size:16px;color:#000;margin:0;line-height:1.7}p{margin:2px 0 6px}table.h{width:100%;border-collapse:collapse}table.h td{vertical-align:top;width:33.3%;padding:0 4px}.hl{border-bottom:2px solid #000;margin:8px 0 12px}table.g{width:100%;border-collapse:collapse;margin-top:6px}table.g th,table.g td{border:1px solid #555;padding:4px 6px;vertical-align:top}table.g th{background:#e7ecf5}table.g tr{page-break-inside:avoid}@media screen{body{width:182mm;margin:0 auto}}.fr{display:inline-block;vertical-align:middle;text-align:center;margin:0 3px;line-height:1.3}.fr .fn{display:block;border-bottom:1.5px solid #000;padding:0 4px}.fr .fd{display:block;padding:0 4px}.fw{margin-inline-start:3px}.c{text-align:center}'+(t?'.ft{position:fixed;bottom:0;left:0;font-weight:700;font-size:15px}body{padding-bottom:30px}':'')+'</style></head><body>'
+   +'<table class="h"><tr><td style="text-align:right;font-weight:700">'+(h.school?'إدارة مدرسة '+e(h.school):'إدارة المدرسة: .............')+'</td><td style="text-align:center;font-weight:700"><div style="font-size:21px">بسم الله الرحمن الرحيم</div><div>'+e(h.etype||'')+' للعام '+e(h.year||'')+'</div></td><td style="text-align:left;font-weight:700">الصف: '+e(h.cls||'.........')+'<br>المادة: '+e(h.subj||'.........')+'<br>الوقت: '+e(h.time||'.........')+'</td></tr></table><div class="hl"></div>'+bodyH+(t?'<div class="ft">اسم المعلم: '+e(t)+'</div>':'')+(single(m)?'<scr'+'ipt>(function(){var fs=16,mx=980;function H(){return document.body.scrollHeight}function set(){document.body.style.fontSize=fs+"px";document.body.style.lineHeight=Math.max(1.3,1.7-(16-fs)*0.06)}set();while(H()>mx&&fs>9){fs-=0.5;set()}})()</scr'+'ipt>':'')+'</body></html>';
 }
 function print(m){
   const w=window.open('','_blank');
